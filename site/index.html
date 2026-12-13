@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PolyUni Room Finder · study spaces & free rooms</title>
+  <meta name="description" content="PolyUni Room Finder: find a free study space or empty lecture room at ETH Zurich, nearest first, with live occupancy.">
+  <meta name="application-name" content="PolyUni Room Finder">
+  <meta property="og:title" content="PolyUni Room Finder">
+  <meta property="og:description" content="Find a free study space or empty lecture room at ETH Zurich, nearest first, with live occupancy.">
+  <meta property="og:url" content="https://polyuni.github.io/finder/">
+  <meta property="og:image" content="https://polyuni.github.io/finder/icon-512.png">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#1f407a">
+<script>/* Settings → Appearance, before anything is drawn (no flash of the other theme) */try{const t=JSON.parse(localStorage.getItem("theme"));if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Room Finder">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>PolyUni Room Finder</h1>
+      <p class="tagline">Study spaces &amp; free rooms at ETH and UZH</p>
+      <p class="updated"><span id="updated" aria-live="polite">Loading…</span>
+        <button type="button" class="syncbadge" id="syncBadge" hidden></button></p>
+    </div>
+    <div class="topbtns">
+      <button class="locate" id="locate" type="button" aria-pressed="false" aria-label="Near me" title="Near me: nearest first">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" class="dot"/></svg>
+        <span>Near me</span>
+      </button>
+      <button class="gear" id="gear" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="tabrow">
+    <nav class="tabs" role="tablist" aria-label="Kind of place">
+      <button role="tab" id="tab-spaces" aria-selected="true" aria-controls="list" data-tab="spaces"><span class="long">Libraries &amp; lounges</span><span class="short">Libraries</span></button>
+      <button role="tab" id="tab-rooms" aria-selected="false" aria-controls="list" data-tab="rooms"><span class="long">Empty classrooms</span><span class="short">Classrooms</span></button>
+      <button role="tab" id="tab-trends" aria-selected="false" aria-controls="list" data-tab="trends">Trends</button>
+      <button role="tab" id="tab-mensa" aria-selected="false" aria-controls="list" data-tab="mensa">Mensa</button>
+    </nav>
+    <a class="maplink" id="maplink" href="map.html" aria-label="Map">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg><span class="t">Map</span>
+    </a>
+  </div>
+
+  <section class="controls">
+    <div class="bar">
+      <label class="search">
+        <span class="visually-hidden">Search</span>
+        <input id="q" type="search" placeholder="Search…" autocomplete="off">
+      </label>
+      <div class="seg" id="uni" role="group" aria-label="University">
+        <button type="button" data-uni="eth" aria-pressed="false">ETH</button>
+        <button type="button" data-uni="uzh" aria-pressed="false">UZH</button>
+        <button type="button" data-uni="both" aria-pressed="true">Both</button>
+      </div>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Filters"></div>
+    <div class="synchint" id="syncHint" hidden>
+      <span>★ Have the same favourites on your other devices.</span>
+      <button type="button" class="chip on" id="syncHintGo">Set up sync</button>
+      <button type="button" class="x" id="syncHintX" aria-label="Don't show again">×</button>
+    </div>
+  </section>
+
+  <p class="locmsg" id="locmsg" hidden></p>
+  <p class="stale" id="stale" role="status" hidden></p>
+  <main id="list" class="list" role="tabpanel" aria-labelledby="tab-spaces" aria-busy="true"></main>
+
+  <div class="a2hs" id="a2hs" role="region" aria-label="Add to home screen" hidden>
+    <img src="icon-192.png" alt=""><div class="a2hs-text" id="a2hsText"></div>
+    <button class="locate" type="button" id="a2hsAdd" hidden>Add</button>
+    <button class="x" type="button" id="a2hsX" aria-label="Close">×</button>
+  </div>
+
+  <dialog class="syncdlg" id="sync" aria-labelledby="syncTitle" autofocus tabindex="-1">
+    <div class="head"><h2 id="syncTitle">★ Sync favourites</h2><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+    <p class="err" role="alert"></p>
+  </dialog>
+
+  <button type="button" class="cmpfab" id="cmpFab" hidden></button>
+  <dialog class="syncdlg cmpdlg" id="cmpdlg" aria-labelledby="cmpTitle" autofocus tabindex="-1">
+    <div class="head"><h2 id="cmpTitle">⇄ Compare</h2><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+    <p class="acts"><button type="button" class="chip" data-act="clear">Clear all</button></p>
+  </dialog>
+
+  <dialog class="syncdlg weekdlg" id="week" aria-labelledby="weekTitle" autofocus tabindex="-1">
+    <div class="head"><h2 id="weekTitle">This week</h2><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+    <p class="acts"><button type="button" class="chip on" data-act="close">Got it</button>
+      <button type="button" class="chip" data-act="trends">More in Trends</button></p>
+  </dialog>
+
+  <dialog class="syncdlg scopedlg" id="scopedlg" aria-labelledby="scopeTitle" tabindex="-1">
+    <div class="head"><span></span><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+  </dialog>
+  <dialog class="syncdlg scopedlg" id="choicedlg" aria-labelledby="choiceTitle" tabindex="-1">
+    <div class="head"><span></span><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+  </dialog>
+  <dialog class="syncdlg dishdlg" id="dishdlg" aria-labelledby="dishTitle" autofocus tabindex="-1">
+    <div class="head"><span></span><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+  </dialog>
+
+  <dialog class="syncdlg setdlg" id="settings" aria-labelledby="setTitle" autofocus tabindex="-1">
+    <div class="head"><h2 id="setTitle">Settings</h2><button type="button" class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="body"></div>
+  </dialog>
+
+  <footer class="foot">
+    <p class="syncrow"><button type="button" class="linkbtn" id="setOpen">⚙ Settings: sync, home campus, appearance</button>
+      <button type="button" class="linkbtn" id="syncOpen" hidden>★ Sync favourites</button></p>
+    <p class="health" id="health"></p>
+    All credit goes to bquozon, the original creator of PolyUni Room Finder: this website and its code are entirely
+    their work. Thank you for building it! This copy only keeps it running after the original site was taken down.<br>
+    Free-room data builds on roominfo_checker by Oliver Saravanja, the original Sick Room Finder. Thank you!<br>
+    Data: ETH Zurich (study-space occupancy, room bookings), UZH (library occupancy, room bookings, building locations).
+    Unofficial, not affiliated with ETH or UZH.
+  </footer>
+</body>
+</html>

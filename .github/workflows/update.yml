@@ -1,0 +1,153 @@
+# Runs the site on GitHub Pages, no server needed.
+# Every run: restore site/data from the "data" branch, refresh it with the same scripts the VPS used,
+# save it back to the "data" branch, and publish site/ to GitHub Pages.
+#
+# When it runs: GitHub's own schedule never fired for this repo, so a free outside timer (cron-job.org) starts it
+# through GitHub's API ("workflow_dispatch"), see README:
+#   - every 10 minutes: live study-space occupancy, UZH libraries, forecast
+#     body {"ref":"main","inputs":{"source":"timer"}}
+#   - every 8 hours: the same plus room bookings (the slow part, ~4 min)
+#     body {"ref":"main","inputs":{"source":"timer","rooms":"true"}}
+# Run it by hand under Actions > "Update data and publish" > Run workflow (tick "rooms" to re-scrape bookings now).
+name: Update data and publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rooms:
+        description: "Re-scrape room bookings now"
+        type: boolean
+        default: false
+      source:
+        description: "Who started this run (the outside timer sends 'timer')"
+        type: string
+        default: "manual"
+
+permissions:
+  contents: write # push the "data" branch
+  pages: write
+  id-token: write
+
+# one run at a time: a run must start from the data the previous one saved
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
+    env:
+      TZ: Europe/Zurich
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Restore data from the last run
+        run: |
+          mkdir -p site/data
+          if git fetch -q --depth=1 origin data; then
+            git archive FETCH_HEAD | tar -x -C site/data
+            # git doesn't keep file times, but fetch_live.sh decides what to refresh by them
+            if [ -f site/data/.mtimes ]; then
+              (cd site/data && while read -r t f; do [ -e "$f" ] && touch -d "@$t" "$f"; done < .mtimes)
+            fi
+          else
+            echo "No data branch yet: this is the first run"
+          fi
+
+      - name: Live occupancy, UZH libraries, forecast
+        env:
+          # Craftplaces' food truck API keys, "polyterrasse=<key>,hoenggerberg=<key>,irchel=<key>" (scripts/fetch_foodtrucks.py);
+          # without it the trucks' schedule comes from foodtrucks-schweiz.ch's pages
+          CRAFTPLACES_DIPS: ${{ secrets.CRAFTPLACES_DIPS }}
+        run: sh ./scripts/fetch_live.sh || echo "::warning::live data fetch had problems, see the log above"
+
+      - name: Room bookings (when asked for, or if there are none yet)
+        env:
+          FORCE: ${{ inputs.rooms }}
+        run: |
+          f=site/data/rooms.json
+          if [ "$FORCE" = "true" ] || [ ! -f "$f" ]; then
+            python3 -I scripts/scrape_rooms.py || echo "::warning::room scrape failed, keeping the previous rooms.json"
+          else
+            echo "not a room-bookings run, skipping"
+          fi
+
+      - name: Record this run
+        env:
+          SOURCE: ${{ inputs.source }}
+          ROOMS: ${{ inputs.rooms }}
+        run: |
+          # "timer" = started by the outside timer (cron-job.org)
+          event=$GITHUB_EVENT_NAME; [ "$SOURCE" = "timer" ] && event=timer
+          # shown on the site under "Updated", and on this run's summary page
+          printf '{"at":"%s","run":%s,"event":"%s"}\n' "$(date -Iseconds)" "$GITHUB_RUN_NUMBER" "$event" > site/data/status.json
+          rooms=$(date -r site/data/rooms.json '+%a %H:%M' 2>/dev/null || echo never)
+          live=$(python3 -c "import json; d=json.load(open('site/data/availability.json'))['data']; print(max((a['attributes'].get('timestamp') or '')[11:16] for a in d) or '?')" 2>/dev/null || echo '?')
+          {
+            echo "### Run #$GITHUB_RUN_NUMBER ($event$([ "$ROOMS" = "true" ] && echo ', with room bookings')) at $(date '+%H:%M') Zurich time"
+            echo "- Live occupancy: ETH's latest reading $live"
+            echo "- Room bookings: last fetched $rooms"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Is every part of the data fresh? Writes site/data/health.json (shown in the site's footer). A new problem
+      # (or one still there a day later) makes the last step fail, and GitHub emails you about the failed run.
+      - name: Health check
+        id: health
+        run: |
+          if python3 scripts/health.py; then echo "alert=0" >> "$GITHUB_OUTPUT"; else echo "alert=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save data for the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site/data
+          rm -f ./*.tmp
+          find . -type f ! -name .mtimes ! -path './.git/*' -printf '%T@ %P\n' > .mtimes
+          # one commit, force-pushed: the branch never grows
+          git init -q -b data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "data $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          rm -rf .git
+
+      - name: Build the site
+        run: |
+          mkdir _site
+          cp -r site/. _site/
+          # the history and bookkeeping files stay private (the VPS's Caddyfile hid them too)
+          rm -rf _site/data/.history _site/data/.mtimes
+          find _site -name '*.tmp' -delete
+          # Stamp the code files with this commit, so a phone never mixes a new page with an old cached stylesheet
+          # or script (GitHub Pages lets browsers keep files for 10 minutes).
+          v=${GITHUB_SHA::7}
+          sed -i -E "s#(href|src)=\"(style\.css|app\.js|map\.js)\"#\1=\"\2?v=$v\"#g" _site/*.html
+          sed -i -E "s#from \"\./([a-z-]+\.js)\"#from \"./\1?v=$v\"#g" _site/*.js
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true # retried below
+      # GitHub sometimes doesn't list the just-uploaded site yet ("Found 0 artifact(s)"): wait and try once more
+      - name: Wait before retrying the publish
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      # last, after publishing: the site is up to date either way, this only sends the email
+      - name: Alert (a data problem, see the warnings of the health check)
+        if: steps.health.outputs.alert == '1'
+        run: |
+          cat site/data/health.json
+          echo "::error::Some data stopped updating, see the health check above. This failed step is what makes GitHub email you."
+          exit 1

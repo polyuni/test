@@ -1,0 +1,14 @@
+# Days left out of the occupancy forecast (scripts/forecast.py) and the Trends tab (scripts/trends.py): holidays and
+# breaks that would skew a normal week. One per line: "YYYY-MM-DD [YYYY-MM-DD] [pm] note" (a single day or a range).
+# "pm": only the afternoon is off (the Trends tab keeps the morning; the forecast leaves out the whole day).
+# Check against ETH's academic calendar (ethz.ch/en/studies/academic-calendar.html) each semester.
+2026-12-24 2027-01-03  ETH closed over Christmas and New Year
+2027-03-25 pm  Maundy Thursday (buildings close at 16:30)
+2027-03-26 2027-04-04  Easter break (Good Friday to Sunday after Easter Monday)
+2027-04-19 pm  Sechseläuten (afternoon off)
+2027-05-05 pm  Day before Ascension (buildings close early)
+2027-05-06 2027-05-07  Ascension and bridge day
+2027-05-17  Whit Monday
+2027-08-01  Swiss National Day
+2027-09-13 pm  Knabenschiessen Monday (afternoon off)
+2027-12-24 2028-01-02  ETH closed over Christmas and New Year

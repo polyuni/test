@@ -1,0 +1,9 @@
+# Periods for the Trends tab (scripts/trends.py): lecture weeks ("semester") and study + exam weeks ("lernphase").
+# One per line: "YYYY-MM-DD YYYY-MM-DD kind  note". Days between periods (Christmas week, early September) don't count.
+# Sources: UZH/ETH lecture periods (Swiss academic calendar) and ETH's exam sessions (winter: weeks 4-7, summer: weeks 32-35).
+# Check each year: ETH changes its calendar from autumn 2028 (PAKETH: spring exams end of June to mid-July).
+2026-09-14 2026-12-18 semester   Autumn semester 2026, lectures
+2027-01-04 2027-02-19 lernphase  Winter Lernphase and exam session (25 Jan - 19 Feb)
+2027-02-22 2027-06-04 semester   Spring semester 2027, lectures
+2027-06-07 2027-09-03 lernphase  Summer Lernphase and exam session (9 Aug - 3 Sep)
+2027-09-20 2027-12-23 semester   Autumn semester 2027, lectures (check ETH's calendar)

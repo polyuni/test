@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Map · PolyUni Room Finder</title>
+<meta name="description" content="3D map of ETH Zurich: live occupancy of the study spaces and free lecture rooms, building by building.">
+<meta name="theme-color" content="#1f407a">
+<script>/* Settings → Appearance, before anything is drawn (no flash of the other theme) */try{const t=JSON.parse(localStorage.getItem("theme"));if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<!-- MapLibre GL JS 4.7.1 (BSD-3-Clause, licenses/), the CSP build: its worker is a file, not a blob -->
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/maplibre-gl-csp.js"></script>
+<script type="module" src="map.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; } /* no pull-to-refresh or page scroll while using the map */
+  #map { position: fixed; inset: 0; }
+  /* floating controls over the map, thumb-sized */
+  .float { position: fixed; z-index: 2; display: flex; gap: 6px; }
+  .float.up { top: max(10px, env(safe-area-inset-top)); left: 10px; right: 60px; flex-wrap: wrap; } /* right: room for the zoom buttons */
+  /* with ETH + UZH there are 4 campuses: on a phone the row scrolls sideways */
+  .float.bottom { bottom: max(28px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); white-space: nowrap;
+    max-width: calc(100vw - 20px); overflow-x: auto; scrollbar-width: none; padding: 4px 2px 10px; }
+  .float button[hidden] { display: none; }
+  @media (max-width: 520px) { .cl-pre { display: none; } }
+  .float .sm { display: none; }
+  @media (max-width: 560px) { .float .lg { display: none; } .float .sm { display: inline; } } /* "Zentrum" on phones, "ETH & UZH Zentrum" where there's room */
+  .float button, .float a {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 15px;
+    min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;
+    background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 2px 10px rgb(0 0 0 / .2);
+  }
+  .float a { color: var(--accent); }
+  .float button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  /* the day picker: a small pill like the others */
+  .float .daysel { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 0; font: 600 15px system-ui, sans-serif; cursor: pointer;
+    background: var(--card); color: var(--text); box-shadow: 0 2px 10px rgb(0 0 0 / .2); }
+  .float .back { width: 40px; padding: 0; justify-content: center; flex-shrink: 0; }
+  .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  /* one pill holding both choices, so they read as "pick one" */
+  .seg { display: flex; padding: 3px; border-radius: 999px; background: var(--card); box-shadow: 0 2px 10px rgb(0 0 0 / .2); }
+  .float .seg button { min-height: 34px; padding: 0 13px; box-shadow: none; white-space: nowrap; }
+  .float .seg button:not([aria-pressed="true"]) { background: transparent; }
+  .maplibregl-ctrl-group button { width: 40px; height: 40px; }        /* bigger zoom/compass/locate buttons */
+  .maplibregl-ctrl-top-right { top: max(0px, env(safe-area-inset-top)); }
+  /* MapLibre's own buttons are white with dark icons: in dark mode, the card colour and light icons
+     (invert flips the icons, hue-rotate keeps the blue "located" dot blue) */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .maplibregl-ctrl-group, :root:not([data-theme="light"]) .maplibregl-ctrl-attrib { background-color: var(--card) !important; }
+    :root:not([data-theme="light"]) .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+    :root:not([data-theme="light"]) .maplibregl-ctrl-icon, :root:not([data-theme="light"]) .maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg); }
+    :root:not([data-theme="light"]) .maplibregl-ctrl-attrib a { color: var(--muted); }
+  }
+  :root[data-theme="dark"] .maplibregl-ctrl-group, :root[data-theme="dark"] .maplibregl-ctrl-attrib { background-color: var(--card) !important; }
+  :root[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+  :root[data-theme="dark"] .maplibregl-ctrl-icon, :root[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg); }
+  :root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--muted); }
+
+  .pin { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+  .pin > span {
+    display: flex; align-items: center; gap: 5px; white-space: nowrap;
+    padding: 6px 11px; border-radius: 999px; font: 650 14px/1.2 system-ui, sans-serif;
+    background: #1d1f24; color: #fff; border: 2px solid var(--c);
+    box-shadow: 0 2px 8px rgb(0 0 0 / .3);
+  }
+  .pin > span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+  .pin i { width: 2px; height: 26px; background: #1d1f24; }           /* stem: the pin "stands" on the building */
+  .pin em { width: 10px; height: 4px; border-radius: 50%; background: rgb(0 0 0 / .35); }  /* ground shadow */
+  .pin.dot > span { font-size: 0; padding: 2px; gap: 0; }   /* decluttered: just the coloured dot, still tappable */
+  .pin.dot i { height: 10px; }
+  .pin.mensa { --c: var(--accent); }
+  /* your ♥ dish at a mensa: its photo above the pin (pink ring); tapped, the dish's window in the list */
+  .pdish { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); display: block; border-radius: 50%; }
+  .pdish:hover .pdimg { transform: scale(1.08); }
+  .pdimg { transition: transform .12s; display: block; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 3px solid #f4638c; box-shadow: 0 2px 6px rgb(0 0 0 / .3); background: var(--card); }
+  .pdimg.nophoto svg { width: 22px; }
+  .pin.dot .pdish { display: none; }
+  /* a mensa's dishes in its popup: small cards, tap one for its window in the list */
+  .pop .mcards { display: flex; gap: 6px; margin: 6px 0 2px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; }
+  .pop .mcard { flex: none; width: 108px; display: flex; flex-direction: column; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; color: inherit; text-decoration: none; background: var(--card); scroll-snap-align: start; }
+  .pop .mcard.isfav { border-color: #f4638c; } .pop .mcard.here { border-color: #b794f6; }
+  .pop .mcimg { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .pop .mcimg.nophoto svg { width: 26px; }
+  .pop .mcname { padding: 4px 6px 0; font-size: 12px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pop .mcfoot { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px 5px; margin-top: auto; font-size: 12px; }
+  .pop .mcfoot small { display: inline; }
+  .pop .mcfoot b { margin-left: auto; }
+  .pop .when { margin-top: 2px; }
+  .pin.low { --c: var(--low); } .pin.medium { --c: var(--medium); } .pin.high { --c: var(--high); } .pin.unknown { --c: var(--unknown); }
+  /* a favourite with space in this building: gold border and a gold star; the dot keeps the building's own colour */
+  .pin.gold span { border-color: #f2b705; }
+  .pin .star { color: #f2b705; font-size: 1em; font-weight: inherit; line-height: inherit; }
+  .pop .star { color: #e0a100; margin-right: 4px; }
+  .maplibregl-popup-content { background: var(--card); color: var(--text); border-radius: 14px; padding: 12px 14px; font: 14px/1.4 system-ui, sans-serif; }
+  .maplibregl-popup-tip { border-top-color: var(--card) !important; }
+  .maplibregl-popup-close-button { font-size: 22px; width: 36px; height: 36px; }
+  .pop h3 { margin: 0 0 4px; font-size: 15px; }
+  .pop ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 40vh; overflow: auto; }
+  .pop li { padding: 6px 0; border-top: 1px solid var(--line); }
+  /* two lines per row: name | status, seats | type; the long part shrinks and ends in "…" */
+  .pop .r1, .pop .r2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .pop .r1 > :first-child, .pop .r2 > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pop .r1 > b, .pop .r2 .seats { flex: none; white-space: nowrap; }
+  .pop .r2 > :last-child { text-align: right; }
+  .maperr { position: fixed; inset: 40% 16px auto; z-index: 3; text-align: center; background: var(--card); border-radius: 14px; padding: 16px; }
+  .pop small { display: block; color: var(--muted); }
+  .pop .warn { color: var(--medium); margin: 0; }
+  .pop .all { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; margin-right: 14px; cursor: pointer; }
+  .pop .sub { font-weight: 600; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div id="map" role="region" aria-label="Map of the ETH and UZH buildings"></div>
+  <p class="maperr" id="maperr" hidden></p>
+  <div class="float up" id="styles"></div>
+  <div class="float bottom" id="campus">
+    <button id="tilt" aria-pressed="true">3D</button><!-- first: never scrolled out of sight -->
+    <button data-go="z"><span class="cl-pre">ETH &amp; UZH </span>Zentrum</button>
+    <button data-go="h" data-for="eth"><span class="cl-pre">ETH </span>Hönggerberg</button>
+    <button data-go="i" data-for="uzh"><span class="cl-pre">UZH </span>Irchel</button>
+    <button data-go="o" data-for="uzh"><span class="cl-pre">ETH &amp; UZH </span>Oerlikon</button>
+  </div>
+</body>
+</html>
