@@ -6,7 +6,7 @@
 # through GitHub's API ("workflow_dispatch"), see README:
 #   - every 10 minutes: live study-space occupancy, UZH libraries, forecast
 #     body {"ref":"main","inputs":{"source":"timer"}}
-#   - every 8 hours: the same plus room bookings (the slow part, ~4 min)
+#   - once a day: the same plus room bookings (the slow part, ~4 min)
 #     body {"ref":"main","inputs":{"source":"timer","rooms":"true"}}
 # Run it by hand under Actions > "Update data and publish" > Run workflow (tick "rooms" to re-scrape bookings now).
 name: Update data and publish

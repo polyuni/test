@@ -68,7 +68,7 @@ deploy/docker-web/    compose.yml and Caddyfile for the site and stats container
 No server: `.github/workflows/update.yml` runs the same scripts on GitHub Actions and publishes `site/` to GitHub Pages.
 
 - Every run restores `site/data/` from the `data` branch, refreshes it, force-pushes it back (one commit, so the branch never grows) and deploys.
-- Live occupancy refreshes every 10 minutes, room bookings every 8 hours (both started by cron-job.org, see below).
+- Live occupancy refreshes every 10 minutes, room bookings once a day (both started by cron-job.org, see below).
 - Visit statistics (`api/`) and the Wi-Fi test's `/api/whoami` don't exist here; the site works without them.
 - The site is hidden from search engines (`robots.txt`, `noindex`), but anyone who has the URL can open it.
 
@@ -77,7 +77,7 @@ GitHub's own schedule (`on.schedule`) never fired for this repo, so a free [cron
 | Job | Schedule | Body |
 |---|---|---|
 | Live data | every 10 minutes | `{"ref":"main","inputs":{"source":"timer"}}` |
-| Room bookings | every 8 hours | `{"ref":"main","inputs":{"source":"timer","rooms":"true"}}` |
+| Room bookings | once a day, 8:00 | `{"ref":"main","inputs":{"source":"timer","rooms":"true"}}` |
 
 The token is a fine-grained GitHub token for this repository only, with "Actions: Read and write". When it expires, cron-job.org's jobs start failing: create a new token and paste it into both jobs.
 
@@ -140,7 +140,7 @@ The gear at the top right (or "⚙ Settings" at the bottom): favourites sync (co
 
 ## Health check
 
-Every update run checks that each part of the data is fresh (`scripts/health.py` → `site/data/health.json`): ETH and UZH occupancy (daytime), room bookings (every 8 h), forecast and trends, and that today's occupancy is being saved. The site's footer shows the result, and a warning appears above the list when the runs themselves stopped (the last one more than 40 minutes ago).
+Every update run checks that each part of the data is fresh (`scripts/health.py` → `site/data/health.json`): ETH and UZH occupancy (daytime), room bookings (not older than 26 h: the timer fetches them once a day), forecast and trends, and that today's occupancy is being saved. The site's footer shows the result, and a warning appears above the list when the runs themselves stopped (the last one more than 40 minutes ago).
 
 When a new problem shows up (or is still there a day later), the run's last step fails on purpose, so **GitHub emails you** (Settings → Notifications → Actions, "failed workflows", on by default). If the timer at cron-job.org stops, nothing runs and nothing can email: turn on cron-job.org's own notifications for the job ("on failure" and "when disabled").
 

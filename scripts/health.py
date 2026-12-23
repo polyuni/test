@@ -10,6 +10,7 @@ that: it warns when status.json, written by every run, gets old. cron-job.org ca
 """
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -18,6 +19,7 @@ ZH = ZoneInfo("Europe/Zurich")
 DATA = Path(__file__).resolve().parent.parent / "site" / "data"
 DAYTIME = range(8, 21)  # ETH and UZH counts are only checked between 8:00 and 21:00
 REMIND = dt.timedelta(hours=24)
+ROOMS_STALE = dt.timedelta(hours=26)  # the timer fetches them once a day, at 8:00: a day, and some time for a late run
 
 
 def age(when, now):
@@ -27,6 +29,11 @@ def age(when, now):
 def ago(d):
     m = int(d.total_seconds() // 60)
     return f"{m} min" if m < 120 else f"{m // 60} h" if m < 48 * 60 else f"{m // 1440} days"
+
+
+def kinds(found):
+    """What the problems are about, without the numbers: "Room bookings are 27 h old" and "… 28 h old" are the same problem"""
+    return {re.split(r" (?:is|are|has) ", p)[0] for p in found}
 
 
 def problems(now, data=DATA):
@@ -51,8 +58,8 @@ def problems(now, data=DATA):
     if uzh is not None and day and age(uzh["generated"], now) > dt.timedelta(minutes=60):
         out.append(f"UZH library occupancy is {ago(age(uzh['generated'], now))} old")
     rooms = load("rooms.json")
-    if rooms is not None and age(rooms["generated"], now) > dt.timedelta(hours=20):
-        out.append(f"Room bookings are {ago(age(rooms['generated'], now))} old (they should update every 8 h)")
+    if rooms is not None and age(rooms["generated"], now) > ROOMS_STALE:
+        out.append(f"Room bookings are {ago(age(rooms['generated'], now))} old (they should update once a day)")
     if (data / "menus.json").exists():  # only once menus were fetched at all (scripts/fetch_menus.py)
         menus = load("menus.json")
         if menus is not None and age(menus["generated"], now) > dt.timedelta(hours=36):
@@ -66,26 +73,25 @@ def problems(now, data=DATA):
     return out
 
 
-def main():
-    now = dt.datetime.now(ZH)
+def main(now=None, data=DATA):
+    now = now or dt.datetime.now(ZH)
     try:
-        old = json.loads((DATA / "health.json").read_text())
+        old = json.loads((data / "health.json").read_text())
     except (OSError, ValueError):
         old = {}
-    found = problems(now)
+    found = problems(now, data)
     since = notified = None
     alert = False
     if found:
         since = old.get("since") if old.get("problems") else None
         notified = old.get("notified")
         # a new kind of problem (not just a number that changed, like "40 min old" → "50 min old"), or a reminder
-        kinds = lambda xs: {p.split(" is ")[0].split(" has ")[0] for p in xs}  # noqa: E731
         new = kinds(found) - kinds(old.get("problems") or [])
         if new or not notified or now - dt.datetime.fromisoformat(notified) > REMIND:
             alert, notified = True, now.isoformat()
         since = since or now.isoformat()
     out = {"checked": now.isoformat(), "ok": not found, "problems": found, "since": since, "notified": notified}
-    (DATA / "health.json").write_text(json.dumps(out, ensure_ascii=False))
+    (data / "health.json").write_text(json.dumps(out, ensure_ascii=False))
     for p in found:
         print(f"::warning::{p}")
     print("all data fresh" if not found else f"{len(found)} problem(s), alert: {alert}")
